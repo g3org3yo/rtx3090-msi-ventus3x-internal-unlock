@@ -15,6 +15,12 @@ internal disk and chainloading it from GRUB.
 Physically validated on one machine: ASUS TUF X570-Plus (no iGPU), MSI RTX 3090 Ventus 3X OC,
 Windows 11 Pro. Verified result: **111.49 TFLOPS FP16 GEMM vs 60.38 stock = 1.85x**.
 
+**Contributed upstream:** this route is documented as evidence for the upstream project in
+[PR #635](https://github.com/windows-GPU-UNLOCK/Windows-GPU-UNLOCK/pull/635)
+(`evidence/x570-plus-3090-ventus-internal-grub/`), alongside the earlier USB-route report in
+[issue #316](https://github.com/windows-GPU-UNLOCK/Windows-GPU-UNLOCK/issues/316). Upstream review
+is theirs; nothing is claimed as accepted there.
+
 ```
 GRUB menu
  ├─ Windows 11 - RTX 3090 unlocked   → chainloads /\EFI\WindowsGPUUnlock\AUTO.EFI
