@@ -8,7 +8,7 @@ exec tail -n +3 $0
 # Numeric prefix 05 => runs after 00_header, before 08_os-prober and 09_/10_linux.
 #
 # Unlock payload lives on the GPUUNLOCK ESP (fs-uuid C40A-547A).
-menuentry 'Windows 11 - RTX 3090 UNLOCKED (experimental)' --class windows --class os --id 'win11-unlock' {
+menuentry 'Windows 11 - RTX 3090 UNLOCKED' --class windows --class os --id 'win11-unlock' {
 	insmod part_gpt
 	insmod fat
 	insmod chain

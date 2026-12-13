@@ -19,7 +19,7 @@ WHAT this package does
 
 RESULT — exactly the requested order
 ------------------------------------
-  0  Windows 11 - RTX 3090 UNLOCKED (experimental)
+  0  Windows 11 - RTX 3090 UNLOCKED
   1  Windows 11 - stock (no GPU unlock)
   2  CachyOS (RTX 3090 Unlocked)
   3  CachyOS Linux
@@ -65,3 +65,17 @@ ROLLBACK
 
 If the menu itself ever breaks, Windows is still reachable from the firmware
 boot menu (F8) because the {bootmgr} NVRAM entry is independent of grub.cfg.
+
+HOW to see the order yourself — from CachyOS
+--------------------------------------------
+  # every menuentry/submenu in the order GRUB will show them
+  grep -nE "^[[:space:]]*(menuentry|submenu) " /boot/grub/grub.cfg
+
+  # the file that was pinning the Windows entries at the bottom
+  cat /boot/grub/custom.cfg
+
+  # which generator scripts run, in order (their numeric prefix is the order)
+  ls -1 /etc/grub.d/
+
+  # re-read the same list after applying
+  grep -nE "^[[:space:]]*(menuentry|submenu) " /boot/grub/grub.cfg
