@@ -50,16 +50,42 @@ Secure Boot disabled has **not** been tested here.
 
 ### B. Secure Boot enabled with your own keys — **not tested here**
 
-Everything in the chain would have to be signed with a key the firmware trusts:
+There is no such thing as a key "belonging to a volume" in UEFI: the trusted keys live in the
+firmware (`PK`/`KEK`/`db`/`dbx`), and they apply to **every** image the firmware loads, wherever it
+sits on disk. So the partition carrying the payload does not get a key of its own; what has to happen
+is that each image in the chain is something the firmware will accept.
 
-| Link | Signature |
-|---|---|
-| firmware → GRUB | GRUB must be signed (`sbctl sign`/`sbsign`) and its certificate in `db` |
-| GRUB → `AUTO.EFI` | `AUTO.EFI` must be signed too, unless the firmware is left out of the path |
-| `AUTO.EFI` → child | the child is not loaded by the firmware; it is hash-pinned in `child-contract.h`, so signing it is not required |
-| → Windows Boot Manager | Microsoft's certificate must stay in `db` (do not wipe `db`) |
+Which images the firmware actually loads, read out of this tree rather than assumed:
 
-Sketch on the Linux side (verify against `sbctl --help` on your distribution):
+| Link | Who calls `LoadImage` | Trust needed |
+|---|---|---|
+| firmware → GRUB | firmware | GRUB signed (`sbctl sign`/`sbsign`), certificate or hash in `db` |
+| GRUB → `AUTO.EFI` | GRUB (`chainloader`) | `AUTO.EFI` signed, or its SHA-256 in `db` |
+| `AUTO.EFI` → child | the wrapper, `src/boot/handoff.c:217`: `BootServices->LoadImage(FALSE, Self, path, data, GU_UNLOCK_BYTES, &UnlockImage)` | **the child too** — this is a real firmware `LoadImage`, so an unsigned child fails here with `EFI_SECURITY_VIOLATION` |
+| → Windows Boot Manager | the wrapper, `handoff.c:249` | Microsoft's certificate, so keep `db` intact |
+
+The third row corrects an earlier version of this page, which said the child is not loaded by the
+firmware and therefore need not be trusted. It is hash-pinned by the wrapper *and* it is loaded
+through `LoadImage`, so both checks apply.
+
+Two ways to make an image trusted, and the choice differs per file:
+
+* **Sign it** — `sbsign`/`sbctl sign`. Works for GRUB and for `AUTO.EFI`. Do **not** do this to the
+  child: signing rewrites the file, and the wrapper compares it against `GU_UNLOCK_SHA256` at
+  `handoff.c:209` before loading it, failing with `EFI_CRC_ERROR`.
+* **Enrol its SHA-256 in `db`** — no file change at all, which is the only option for the child.
+  `efitools`, from the Linux install:
+
+  ```bash
+  hash-to-efi-sig-list UNLOCK-HEADLESS.EFI child-hash.esl
+  sign-efi-sig-list -k /var/lib/sbctl/keys/KEK/KEK.key -c /var/lib/sbctl/keys/KEK/KEK.pem \
+                    db child-hash.esl child-hash.auth
+  efi-updatevar -a -f child-hash.auth db      # -a appends; run as root, do not touch PK
+  ```
+
+  The hash pins that exact build: rebuild the child and you must redo this.
+
+Sketch on the Linux side for the signed part (verify against `sbctl --help` on your distribution):
 
 ```bash
 sudo sbctl status                      # firmware mode, whether enrolled, which files are signed
@@ -73,10 +99,17 @@ sbsign --key /var/lib/sbctl/keys/db/db.key --cert /var/lib/sbctl/keys/db/db.pem 
 sbverify --cert /var/lib/sbctl/keys/db/db.pem AUTO.signed.EFI
 ```
 
+You can also give the payload its **own** key instead of reusing the machine's `db` key: generate a
+pair with `openssl`, enrol only that certificate in `db`, and sign `AUTO.EFI` with it. That keeps the
+key that can sign anything the firmware trusts off the machine, and is the tidier option if this is
+going to be shared.
+
 Open questions this repository does **not** answer:
 
 * whether the firmware accepts a signed `AUTO.EFI` (it is a PE/COFF application, so it should, but it
-  is untested here);
+  is untested here), and whether the Windows-side signature survives the copy to a FAT32 volume;
+* whether the `LoadImage` at `handoff.c:217` accepts a hash-enrolled child on this firmware
+  (`EFI_SECURITY_VIOLATION` would show up exactly there, in the wrapper's status output);
 * whether signing `AUTO.EFI` changes anything the wrapper checks — the wrapper's own bytes are not
   covered by the child contract, only the child is, so re-signing the wrapper should be harmless;
 * whether Vanguard or other anti-cheat is satisfied by an sbctl-signed chain on this firmware.
