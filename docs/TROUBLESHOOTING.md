@@ -81,9 +81,14 @@ for every boot-time unlock.
 
 ### Anti-cheat / Vanguard complains
 
-Secure Boot state changed. Do not disable Secure Boot globally: enroll your own keys and sign the
-binaries (see INSTALL §Secure Boot). The reference machine kept its own keys enrolled and Vanguard
-kept working.
+This build is **unsigned** and the reference machine runs with Secure Boot **off**, so a product that
+requires Secure Boot will refuse to start. That is not something this repository has solved.
+
+To keep Secure Boot on you would have to own the key chain: enroll your own PK/KEK/db, keep
+Microsoft's certificates so Windows still boots, and sign GRUB **and** `AUTO.EFI`. The reference
+machine is in the opposite state — its custom `sbctl` keyset is enrolled but Secure Boot is disabled —
+so the signed path is untested here. See [`SECURE-BOOT.md`](SECURE-BOOT.md) for the inventory, the
+sketch, and the open questions; re-testing Secure Boot *enabled* on the reference machine is pending.
 
 ---
 

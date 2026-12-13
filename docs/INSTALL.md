@@ -15,6 +15,7 @@ letter** — the tools assign one temporarily and remove it again.
 | Single discrete GPU | `wmic path win32_VideoController get name` | only the target GPU |
 | UEFI + GPT | `Get-Disk` | `Partition Style: GPT` |
 | CSM / Fast Boot | firmware setup | both **off** |
+| Secure Boot | `Confirm-SecureBootUEFI` | `False` — the payload is unsigned; see [`SECURE-BOOT.md`](SECURE-BOOT.md) |
 | BitLocker off | `manage-bde -status` | all volumes `Fully Decrypted` |
 | Rescue USB | boot it once | Windows recovery reachable |
 | Free space | `Get-Partition` on the system disk | ≥ 1 GiB unallocated *or* creatable |
@@ -163,21 +164,32 @@ folders. Without it the volume fills after ~1100 boots and the wrapper starts fa
 
 ## Secure Boot
 
-What the reference machine ran: firmware Secure Boot **enabled**, key mode **Other OS**, custom
-`sbctl` keys enrolled (from an earlier Linux setup), GRUB signed with those keys. The unsigned
-wrapper chainloaded from signed GRUB worked in that configuration.
+The recorded runs had Secure Boot **disabled**. The payload is unsigned, so it boots only when the
+firmware is not verifying signatures. Full inventory of what is in the firmware's PK / KEK / db / dbx
+on the reference machine, and the two possible postures, are in [`SECURE-BOOT.md`](SECURE-BOOT.md);
+the rest of the firmware configuration is in [`BIOS.md`](BIOS.md).
+
+An earlier revision of this page said the reference machine ran with Secure Boot *enabled* and
+custom `sbctl` keys, and that the unsigned wrapper loaded anyway. That was wrong and is withdrawn:
+`Confirm-SecureBootUEFI` returns `False` and `UEFISecureBootEnabled` is `0` on that machine. The
+custom keys exist (PK `CN=Platform Key`, KEK `CN=Key Exchange Key`, db `CN=Database Key` + a CachyOS
+CA), but they are inert while Secure Boot is off.
 
 What is **not** validated:
 
+* Secure Boot **enabled** with these keys, with every link signed (GRUB, `AUTO.EFI`). A re-test is
+  planned on the reference machine after an earlier attempt reportedly failed; no state from that
+  attempt was captured, so it is not evidence in either direction.
 * Microsoft-keys-only enforcement (standard Windows Secure Boot). The firmware will almost
   certainly refuse the unsigned `AUTO.EFI`.
 * Re-signing `AUTO.EFI` with your own keys. It is a PE/COFF EFI application, so signing it with
   `sbctl sign` or `sbsign` should work, but it changes the file the wrapper's child contract does
   not cover (only the child is hash-pinned), so a signed wrapper is fine in principle — untested.
+* Vanguard / anti-cheat with Secure Boot **off**. Not tested here.
 
-If you want Vanguard / anti-cheat to keep working, do not disable Secure Boot globally; enroll your
-own keys and sign the binaries instead. That is the path the reference machine used for Windows
-itself.
+If you need Secure Boot on — Vanguard or an enterprise policy may require it — enroll your own keys
+and sign every link instead of disabling it; the sketch and its open questions are in
+[`SECURE-BOOT.md`](SECURE-BOOT.md).
 
 ## Rollback
 

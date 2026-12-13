@@ -101,7 +101,7 @@ patches/                 the same changes as patches against upstream 7341e51
 tools/                   deployment, verification, log trimming, benchmark
 tools/grub/custom.cfg    GRUB menu entries (unlocked + stock)
 evidence/                real logs from the successful boot, benchmark output
-docs/                    install, architecture, build, troubleshooting, maintenance
+docs/                    install, firmware (BIOS, Secure Boot keys), architecture, build, troubleshooting, maintenance
 ```
 
 Binaries and source are also covered by [`checksums.txt`](checksums.txt).
@@ -111,7 +111,9 @@ Binaries and source are also covered by [`checksums.txt`](checksums.txt).
 ## Requirements
 
 * GPU: RTX 3090 (`10de:2204`), single discrete GPU, no iGPU required
-* Firmware: UEFI boot, CSM off, Fast Boot off, GPT disk
+* Firmware: UEFI boot, CSM off, Fast Boot off, GPT disk, Secure Boot **off** — see
+  [`docs/BIOS.md`](docs/BIOS.md) for the exact settings and the verification commands, and
+  [`docs/SECURE-BOOT.md`](docs/SECURE-BOOT.md) for the keys enrolled on the reference machine.
 * A free 1 GiB (minimum ~900 MiB) on the internal disk, formatted FAT32, GPT type *EFI System*
 * GRUB (or any loader that can chainload an EFI application) already working
 * Windows with BitLocker **off** on the volumes involved, and a recovery USB you have tested
@@ -164,10 +166,13 @@ Full step-by-step: [`docs/INSTALL.md`](docs/INSTALL.md).
   written to the payload volume.
 * **One log per boot (~0.9 MB).** Without trimming, a 1 GiB volume fills after ~1100 boots and the
   wrapper then skips the unlock (`EFI_VOLUME_FULL`). The trim task keeps the newest 5.
-* **Secure Boot**: the shipped binaries are unsigned. On the reference machine Secure Boot was set
-  to *Other OS* with custom (sbctl) keys enrolled, and the GRUB chainload worked. Running this with
-  Microsoft-keys-only enforcement is **not** validated — expect the firmware to refuse the unsigned
-  image. See [`docs/INSTALL.md`](docs/INSTALL.md#secure-boot).
+* **Secure Boot**: the shipped binaries are unsigned, and the recorded runs had Secure Boot
+  **disabled** (`Confirm-SecureBootUEFI` → `False`). The firmware does hold a custom `sbctl` keyset
+  from an earlier Linux setup (PK/KEK/db, plus a CachyOS CA) but it is inactive while Secure Boot is
+  off. Secure Boot *enabled* — with your own keys and every link signed — is **not** validated, and
+  Microsoft-keys-only enforcement will almost certainly refuse the unsigned image. Full inventory,
+  verification commands and the signed-path sketch: [`docs/BIOS.md`](docs/BIOS.md) and
+  [`docs/SECURE-BOOT.md`](docs/SECURE-BOOT.md).
 
 ## Safety
 

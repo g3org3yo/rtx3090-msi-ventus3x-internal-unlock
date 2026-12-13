@@ -25,13 +25,19 @@ differ; the procedure should not.
 | Setting | Value | Why |
 |---|---|---|
 | CSM / Legacy | Disabled | the wrapper is a native UEFI application |
-| Boot mode | Windows UEFI Mode | required by the existing Windows install |
+| Boot mode | UEFI only, GPT system disk | required by the existing Windows install |
 | Fast Boot | Disabled | it skips the pre-boot path the wrapper needs |
-| Secure Boot | Enabled | key mode **Other OS**, custom `sbctl` keys |
-| Above 4G decoding | not changed from firmware defaults | 24 GB BAR |
-| Resizable BAR | not changed from firmware defaults | validated with it on |
+| Secure Boot | **Disabled** (verified 2026-12-14) | the payload is unsigned; see [`BIOS.md`](BIOS.md) and [`SECURE-BOOT.md`](SECURE-BOOT.md) |
+| Secure Boot keys | custom `sbctl` keyset enrolled (PK `CN=Platform Key`, KEK `CN=Key Exchange Key`, db `CN=Database Key`) + a `CachyOS EAC CA`, alongside Microsoft's certificates | left over from the earlier Linux Secure Boot setup; inert while Secure Boot is off |
+| Above 4G decoding | not changed from firmware defaults | *not recorded* — not part of any claim here |
+| Resizable BAR | not changed from firmware defaults | *not recorded* — `nvidia-smi` does not report it on this driver |
 
 No clock, voltage, or power setting was changed for the unlock.
+
+An earlier revision of this table said Secure Boot was *enabled*, with the custom keys, on the
+recorded runs. That was wrong: the firmware currently reports Secure Boot **off**
+(`Confirm-SecureBootUEFI` → `False`, `UEFISecureBootEnabled` → `0`, `msinfo32` → *Off*), and no
+recorded boot captured a Secure-Boot-on state. The claim is withdrawn.
 
 ## Payload volume
 
