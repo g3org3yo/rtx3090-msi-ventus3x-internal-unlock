@@ -1,0 +1,6 @@
+HEADLESS RESEARCH: file-only log; zero physical GOP; automatic exact-card unlock; hardware untested.
+RTX3090 AUTOMATIC INTERNAL UNLOCK
+AUTO000004
+Esc cancels; exact hardware gates and one transaction only.
+BUILD MODE: AUTOMATIC INTERNAL UNLOCK; profile=entryLatchedSs1Full; Esc cancellation; all hardware gates retained.
+FINAL status=0x800000000000001a stage=secure-boot attempted=0 driver_release=0 clean=1

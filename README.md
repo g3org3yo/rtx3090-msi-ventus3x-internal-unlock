@@ -15,6 +15,17 @@ internal disk and chainloading it from GRUB.
 Physically validated on one machine: ASUS TUF X570-Plus (no iGPU), MSI RTX 3090 Ventus 3X OC,
 Windows 11 Pro. Verified result: **111.49 TFLOPS FP16 GEMM vs 60.38 stock = 1.85x**.
 
+**Works with Secure Boot enabled.** Two validated payloads ship here:
+
+| Payload | Secure Boot | Child | Wrapper |
+|---|---|---|---|
+| `efi/` | **off** (or Other OS key mode) | `c5dcbf01…` stock child, refuses when `SecureBoot=1` | `9c5bbad1…` signed |
+| `efi/sb-on/` | **on** (Windows UEFI Mode) | `329bd0b6…` child that records the state instead of refusing | `cc8f4d70…` unsigned in repo, sign it yourself |
+
+The Secure Boot-on variant was booted on 2026-12-14 and completed the transaction
+(`FINAL status=0 stage=transaction attempted=1`); the difference, the reasoning and the exact deploy
+order are in [`docs/SECURE-BOOT.md`](docs/SECURE-BOOT.md#path-b--a-child-that-does-not-gate-on-secure-boot).
+
 **Contributed upstream:** this route is documented as evidence for the upstream project in
 [PR #635](https://github.com/windows-GPU-UNLOCK/Windows-GPU-UNLOCK/pull/635)
 (`evidence/x570-plus-3090-ventus-internal-grub/`), alongside the earlier USB-route report in

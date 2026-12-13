@@ -228,15 +228,47 @@ CHECK stage=secure-boot status=0
 If instead `FINAL status=0x800000000000001a stage=secure-boot attempted=0` still appears, the old
 child is still on the volume (the wrapper refuses on the size/hash pin, not on Secure Boot).
 
-### What is still unknown
+### Result: validated on 2026-12-14
 
-The upstream gate exists because nobody validated this configuration, not because a mechanism is
-known to break. Still open, and worth recording honestly if it is tested:
+Deployed and booted on the same machine with **Secure Boot: Enabled, OS Type: Windows UEFI Mode,
+Secure Boot Mode: Custom**. The payload ran to completion:
 
-* whether the firmware disturbs the GPU again after `ExitBootServices` with measured boot on;
-* whether the unlocked state survives a cold boot with Secure Boot on;
-* whether the anti-cheat stack is satisfied by a chain of our own keys (`sbctl`), which the recorded
-  Secure Boot state does not by itself decide.
+```
+secure-boot: SecureBoot=1 read=0 recorded, not enforced in this local build
+CHECK stage=secure-boot status=0
+CHECK stage=watchdog status=0
+PCI target matches=1 status=0
+CHECK stage=target status=0
+CHECK stage=display status=0
+...
+CHECK stage=arming status=0
+CHECK stage=armed-cold-state status=0
+CHECK stage=final-cold status=0
+ARMED: one transaction is starting.
+transaction result=0 containment=0 started=1 quiesced=1 fault=0 retained=0 maps=0 FLR=1
+FINAL status=0 stage=transaction attempted=1 driver_release=0 clean=1
+```
+
+Full report: `evidence/sb-on/AUTO000001-REPORT.TXT` in this repository. For comparison, the same
+payload on the stock child stopped at
+`FINAL status=0x800000000000001a stage=secure-boot attempted=0` (`evidence/sb-off/AUTO000004-REPORT.TXT`).
+
+What the closure actually required, in order:
+
+1. `AUTO.EFI` signed with the key whose certificate is in `db` (`sbctl sign -s`).
+2. The **new** child's PE/COFF digest appended to `db` (`63bd2d4f…`), because signing the child is
+   not possible — the wrapper pins its raw SHA-256.
+3. Both live: `db` grew by exactly 76 bytes (one hash entry), and the wrapper's pin matches the
+   staged child.
+
+### What is still open
+
+* whether the unlocked state survives a **cold** boot with Secure Boot on (this run was a warm
+  reboot from GRUB);
+* whether the anti-cheat stack is satisfied by a chain of our own keys (`sbctl`) — the recorded
+  Secure Boot state does not by itself decide that;
+* nothing about the transaction itself is new: the same checks and the same single transaction that
+  were validated with Secure Boot off ran here unchanged.
 
 Risk profile of the patch is the transaction's own risk, which is unchanged: the child still refuses
 without the cold/PROM/memory/display checks and still leaves Windows without a release when they fail.

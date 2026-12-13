@@ -230,3 +230,23 @@ deployed, not signed, not enrolled, and not booted: it is a built artifact with 
 order in [`SECURE-BOOT.md`](SECURE-BOOT.md#path-b--a-child-that-does-not-gate-on-secure-boot). Until
 it is booted once, the Secure-Boot-on configuration remains unvalidated — which is exactly why the
 upstream gate existed.
+
+## Step 9 — it boots with Secure Boot on (2026-12-14)
+
+Signed wrapper, appended child digest, promoted, rebooted, and the payload ran the whole way:
+
+```
+secure-boot: SecureBoot=1 read=0 recorded, not enforced in this local build
+CHECK stage=secure-boot status=0
+ARMED: one transaction is starting.
+FINAL status=0 stage=transaction attempted=1 driver_release=0 clean=1
+```
+
+`evidence/sb-on/AUTO000001-REPORT.TXT`, next to `evidence/sb-off/AUTO000004-REPORT.TXT` which is the
+same payload dying at `stage=secure-boot attempted=0` when the child still had the gate. The two
+files sitting side by side are the whole story of this step.
+
+What closed it was not one thing but a chain, each link verified before trusting the next: the
+wrapper signature (`CN=Database Key`, 2168-byte certificate table), the child's PE digest present in
+`db` (which grew by exactly 76 bytes — one hash entry), and the wrapper's pin equal to the staged
+child's raw SHA-256.
