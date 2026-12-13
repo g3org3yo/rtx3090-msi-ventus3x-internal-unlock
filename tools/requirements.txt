@@ -1,0 +1,5 @@
+# CUDA 12.8 build; install with
+#   pip install -r requirements.txt
+# If the wheels do not match your driver, use the matching CUDA index, e.g.
+#   pip install torch --index-url https://download.pytorch.org/whl/cu121
+torch==2.11.0

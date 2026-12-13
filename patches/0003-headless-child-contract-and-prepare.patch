@@ -1,0 +1,90 @@
+diff --git a/internal-boot/boot/handoff.c b/internal-boot/boot/handoff.c
+index a60c30c..64df1d4 100644
+--- a/internal-boot/boot/handoff.c
++++ b/internal-boot/boot/handoff.c
+@@ -4,6 +4,9 @@
+ #include <Uefi.h>
+ #include <Protocol/LoadedImage.h>
+ #include <Protocol/SimpleFileSystem.h>
++#include <Protocol/PciIo.h>
++#include <Protocol/GraphicsOutput.h>
++#include <IndustryStandard/Acpi.h>
+ #include <Guid/FileInfo.h>
+ #include "media.h"
+ #include "flow.h"
+@@ -272,6 +275,56 @@ static EFI_STATUS Unlock(VOID *Context) {
+ }
+ #endif
+ #ifdef GU_FULL_UNLOCK
++/* HERMES DIAGNOSTIC: read-only dump of the target GPU's firmware view. */
++static EFI_GUID DiagPciGuid=EFI_PCI_IO_PROTOCOL_GUID;
++static EFI_GUID DiagGopGuid=EFI_GRAPHICS_OUTPUT_PROTOCOL_GUID;
++static const char *const DiagCfgNames[16]={"diag-cfg00-vid-did","diag-cfg01-cmd-status","diag-cfg02-class-rev",
++  "diag-cfg03-hdr","diag-cfg04-bar0-low","diag-cfg05-bar0-high","diag-cfg06","diag-cfg07","diag-cfg08",
++  "diag-cfg09","diag-cfg10","diag-cfg11-subsys","diag-cfg12","diag-cfg13","diag-cfg14","diag-cfg15"};
++static VOID DiagPci(EFI_SYSTEM_TABLE *t) {
++  EFI_BOOT_SERVICES *bs=t->BootServices;EFI_HANDLE *h=NULL;UINTN n=0,matches=0;
++  if(bs->LocateHandleBuffer(ByProtocol,&DiagPciGuid,NULL,&n,&h)!=EFI_SUCCESS)return;
++  (void)Record(NULL,"diag-pci-handles",(EFI_STATUS)n);
++  for(UINTN i=0;i<n && h;i++) {
++    EFI_PCI_IO_PROTOCOL *io=NULL;UINTN seg=0,bus=0,dev=0,fun=0;UINT32 cfg[16];
++    if(bs->HandleProtocol(h[i],&DiagPciGuid,(VOID **)&io)!=EFI_SUCCESS || !io || !io->GetLocation || !io->Pci.Read)continue;
++    if(io->GetLocation(io,&seg,&bus,&dev,&fun)!=EFI_SUCCESS)continue;
++    if(seg!=0 || bus!=0xa || dev || fun)continue;
++    matches++;
++    (void)Record(NULL,"diag-target-handle-index",(EFI_STATUS)i);
++    VOID *gop=NULL;
++    (void)Record(NULL,"diag-gop-on-target",bs->HandleProtocol(h[i],&DiagGopGuid,&gop));
++    EFI_STATUS s=io->Pci.Read(io,EfiPciIoWidthUint32,0,16,cfg);
++    (void)Record(NULL,"diag-cfg-read-status",s);
++    if(s==EFI_SUCCESS)for(UINTN k=0;k<16;k++)(void)Record(NULL,DiagCfgNames[k],cfg[k]);
++    if(io->GetBarAttributes) {
++      VOID *raw=NULL;
++      s=io->GetBarAttributes(io,0,NULL,&raw);
++      (void)Record(NULL,"diag-bar-attr-status",s);
++      if(s==EFI_SUCCESS && raw) {
++        EFI_ACPI_ADDRESS_SPACE_DESCRIPTOR *d=raw;
++        (void)Record(NULL,"diag-bar-min",d->AddrRangeMin);
++        (void)Record(NULL,"diag-bar-len",d->AddrLen);
++        (void)Record(NULL,"diag-bar-max",d->AddrRangeMax);
++        (void)Record(NULL,"diag-bar-gran",d->AddrSpaceGranularity);
++      }
++      if(raw)(void)bs->FreePool(raw);
++    }
++    if(io->Mem.Read) {
++      UINT32 v=0;
++      s=io->Mem.Read(io,EfiPciIoWidthUint32,0,0,1,&v);
++      (void)Record(NULL,"diag-mem-chip-status",s);
++      (void)Record(NULL,"diag-mem-chip-value",v);
++      v=0;
++      s=io->Mem.Read(io,EfiPciIoWidthUint32,0,0x118128,1,&v);
++      (void)Record(NULL,"diag-mem-gfw-status",s);
++      (void)Record(NULL,"diag-mem-gfw-value",v);
++    }
++  }
++  (void)Record(NULL,"diag-target-matches",(EFI_STATUS)matches);
++  if(h)(void)bs->FreePool(h);
++}
++static VOID DiagHook(const char *Event,EFI_STATUS Value){(void)Record(NULL,Event,Value);}
+ static EFI_STATUS FullChoice(VOID *Context,BOOLEAN *Skip) {
+   (void)Context;*Skip=FALSE;
+   if(!Table->ConIn || !Table->ConIn->ReadKeyStroke)return EFI_UNSUPPORTED;
+@@ -291,10 +344,18 @@ static EFI_STATUS FullChoice(VOID *Context,BOOLEAN *Skip) {
+   /* Before any release: a GPU that is not in its power-on state (warm restart,
+    * already unlocked) would only fail VerifyCold after the display is gone.
+    * Skip instead, so Windows starts with nothing changed. */
++  GuDiagRecord=DiagHook;
++  DiagPci(Table);
+   UINT32 cold[9];EFI_STATUS c=GuPeekCold(Table,cold);
+   EFI_STATUS r=Record(NULL,"pre-release-cold-check",c);
+   if(r==EFI_SUCCESS)r=Record(NULL,"pre-release-cold-wpr2-hi",cold[4]);
+   if(r==EFI_SUCCESS)r=Record(NULL,"pre-release-cold-ss0",cold[6]);
++  /* HERMES DIAGNOSTIC: record all nine cold registers so a failed check names itself. */
++  {
++    static const char *const ColdNames[9]={"cold-v0-chip","cold-v1-gfw","cold-v2","cold-v3",
++      "cold-v4-wpr2hi","cold-v5-plm","cold-v6-ss0","cold-v7-ss1","cold-v8-memsize"};
++    for(UINTN k=0;k<9 && r==EFI_SUCCESS;k++)r=Record(NULL,ColdNames[k],cold[k]);
++  }
+   if(r!=EFI_SUCCESS)return r;
+   if(c!=EFI_SUCCESS) {
+     Say(L"GPU cold-state prerequisites could not be verified.\r\nStarting Windows without driver release or unlock. Check the pre-release log before another attempt.\r\n");

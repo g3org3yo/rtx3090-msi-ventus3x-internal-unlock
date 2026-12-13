@@ -1,0 +1,21 @@
+# build output trees produced by the upstream build scripts
+internal-boot/**/build/experimental/
+internal-boot/**/*.obj
+internal-boot/**/*.pdb
+internal-boot/**/*.map
+
+# python
+__pycache__/
+*.pyc
+.venv/
+
+# local capture / profile data that must never be published
+research/profile/local/
+*.capture
+*.dump
+
+# editors / OS
+.vscode/
+.idea/
+Thumbs.db
+desktop.ini

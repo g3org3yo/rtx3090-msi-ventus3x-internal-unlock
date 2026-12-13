@@ -1,0 +1,3 @@
+*.EFI binary
+*.bin binary
+*.TXT text eol=crlf

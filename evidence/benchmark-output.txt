@@ -1,0 +1,14 @@
+D:\bench-unlock\venv\Lib\site-packages\torch\_subclasses\functional_tensor.py:307: UserWarning: Failed to initialize NumPy: No module named 'numpy' (Triggered internally at C:\actions-runner\_work\pytorch\pytorch\pytorch\torch\csrc\utils\tensor_numpy.cpp:84.)
+  cpu = _conversion_method_template(device=torch.device("cpu"))
+torch 2.11.0+cu128 | cuda 12.8 | gpu NVIDIA GeForce RTX 3090
+cudnn 91900 | cuda_available True
+--------------------------------------------------------------------------------------
+FP16 (tensor)          median=  110.24 TFLOPS  min=  101.80  max=  112.61
+BF16 (tensor)          median=  115.56 TFLOPS  min=  109.26  max=  117.71
+TF32 (tensor)          median=   54.21 TFLOPS  min=   53.21  max=   56.24
+FP32 (CUDA cores)      median=   23.06 TFLOPS  min=   22.99  max=   23.26
+--------------------------------------------------------------------------------------
+REFERENCE  unlocked: FP16 111.74 / BF16 110.81 / TF32 52.50 / FP32 22.35
+REFERENCE  stock   : FP16  60.38 / BF16  60.36 / TF32 31.83 / FP32 21.74
+--------------------------------------------------------------------------------------
+VERDICT FP16 ratio vs stock 60.38 = 1.83 x -> UNLOCKED
