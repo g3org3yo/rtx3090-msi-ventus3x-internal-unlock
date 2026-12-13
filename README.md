@@ -1,5 +1,13 @@
 # Stickless RTX 3090 Windows Unlock — internal ESP + GRUB
 
+[![release](https://img.shields.io/github/v/release/g3org3yo/rtx3090-msi-ventus3x-internal-unlock?label=download)](https://github.com/g3org3yo/rtx3090-msi-ventus3x-internal-unlock/releases/latest)
+[![license](https://img.shields.io/badge/license-GPL--2.0--only-blue)](LICENSE)
+
+**Ready-made package:** [v1.0.0 release](https://github.com/g3org3yo/rtx3090-msi-ventus3x-internal-unlock/releases/latest) —
+tested EFI pair, deployment/verification tools and docs in one zip. Nothing to compile. The only
+thing you supply yourself is the five NVIDIA firmware assets (not redistributable, hashes in
+[`docs/INSTALL.md`](docs/INSTALL.md#2-payload-assets)).
+
 Run the [Windows-GPU-UNLOCK](https://github.com/windows-GPU-UNLOCK/Windows-GPU-UNLOCK) pre-boot
 unlock **without a USB stick**, by keeping the payload on a dedicated 1 GiB FAT32 partition on the
 internal disk and chainloading it from GRUB.
@@ -106,6 +114,9 @@ Binaries and source are also covered by [`checksums.txt`](checksums.txt).
   `v67-ga102-610.43.03.bin` — see [`docs/INSTALL.md`](docs/INSTALL.md#2-payload-assets)
 
 ## Quick start
+
+Either take the [release zip](https://github.com/g3org3yo/rtx3090-msi-ventus3x-internal-unlock/releases/latest)
+and follow `START-HERE.txt`, or from a clone:
 
 ```powershell
 # 1. create a 1 GiB FAT32 partition on the internal disk, label it GPUUNLOCK,
