@@ -102,13 +102,32 @@ Before touching the GPU the child verifies, in order:
    `v67-ga102-610.43.03.bin`). Any mismatch aborts.
 3. **WPR2 state, firmware watchdog** — WPR2 is captured in the cold/containment checks
    (`pre-release-cold-wpr2-hi`), and the wrapper disables the firmware watchdog
-   (`SetWatchdogTimer(0,0,0,NULL)`) before handoff. Nothing here reads Secure Boot state: the payload
-   never queries the `SecureBoot` or `SetupMode` variables — which is exactly why it runs on an
-   unsigned chain.
+   (`SetWatchdogTimer(0,0,0,NULL)`) before handoff. The wrapper itself never consults Secure Boot
+   state; the **child** does, and it refuses to run when Secure Boot is on (see below).
 4. **BME containment** — bus-mastering is disabled on the PCI command register and verified off
    before reset, so no in-flight DMA can touch memory being rewritten.
 
 Any failure writes the reason to the log and returns without changing scheduling state.
+
+## Secure Boot: the child refuses on purpose
+
+The child (`UNLOCK-HEADLESS.EFI`) reads the UEFI variable `SecureBoot` as its very first gate, before
+any other check, and when it reads `1` it returns `EFI_SECURITY_VIOLATION` without touching the card:
+
+```
+CHECK stage=secure-boot status=0x800000000000001a
+FINAL status=0x800000000000001a stage=secure-boot attempted=0 driver_release=0 clean=1
+```
+
+(`attempted=0` — no transaction was ever started.) Two independent confirmations: those lines are in
+`RTX3090-UNLOCK/AUTO000001/REPORT.TXT` and `AUTO000002/REPORT.TXT` from the two Secure-Boot-on boots,
+and the wide string `SecureBoot` is present in the child binary while the word appears nowhere in the
+wrapper sources.
+
+So on this payload Secure Boot is not a trust problem that hashes can solve — it is a deliberate
+refusal in the code. Making it run with Secure Boot on means patching that gate and rebuilding the
+chain (new child → new `GU_UNLOCK_SHA256` → rebuilt wrapper), which is a research change, not a
+configuration one.
 
 ## The transaction
 

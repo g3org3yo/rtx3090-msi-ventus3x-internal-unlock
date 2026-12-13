@@ -127,20 +127,31 @@ lands, treat posture B as unvalidated.
 
 ### Status of the re-test (2026-12-14)
 
-Secure Boot is now **on** on the reference machine (`Confirm-SecureBootUEFI` → `True`,
-`UEFISecureBootEnabled` → `1`, `SetupMode` → `0`, firmware *Windows UEFI Mode*). What that proved,
-entry by entry:
+Secure Boot was switched **on** on the reference machine (`Confirm-SecureBootUEFI` → `True`,
+`UEFISecureBootEnabled` → `1`, `SetupMode` → `0`, firmware *Windows UEFI Mode*) and the whole chain was
+made trusted. It still does not boot, and the reason is in the payload, not in the firmware:
 
 | Link | State | Evidence |
 |---|---|---|
-| GRUB / `BOOTX64.EFI` | trusted | signed with `CN=Database Key`, which is in `db` |
-| `AUTO.EFI` wrapper | trusted | re-signed (44.032 → 48.368 B, PE security directory of 4.336 B, signer `CN=Database Key`) |
-| `UNLOCK-HEADLESS.EFI` child | **not trusted** | its SHA-256 is absent from `db`; the boot stops at the child load |
+| GRUB / `BOOTX64.EFI` | trusted | signed with `CN=Database Key`, cert present in `db` |
+| `AUTO.EFI` wrapper | trusted | re-signed (44.032 → 48.368 B, PE security directory 4.336 B, signer `CN=Database Key`) |
+| `UNLOCK-HEADLESS.EFI` child | trusted | PE/COFF digest in `db` (`1f349ba5…`) |
+| **the child's own gate** | **refuses** | `FINAL status=0x800000000000001a stage=secure-boot attempted=0` |
 
-The first enrolment attempt died with `Cannot write to db, wrong filesystem permissions`: efivarfs
-entries carry the immutable attribute (and can be mounted read-only), so `efi-updatevar` writes
-nothing — and it does not always say so loudly. `tools/sb-enroll-payload.sh` now remounts `efivarfs`
-rw, clears the attribute, and **reads the variable back** to prove the append landed.
+The child reads the UEFI variable `SecureBoot` as its first check and returns `EFI_SECURITY_VIOLATION`
+when it is `1`, before any PCI work — `attempted=0` in `RTX3090-UNLOCK/AUTO00000{1,2}/REPORT.TXT`.
+Enrolling a hash cannot change that; only patching the gate can.
+
+Two facts worth keeping from this pass:
+
+* `hash-to-efi-sig-list` does **not** compute the file's SHA-256. It computes the PE/COFF Authenticode
+  digest (`sha256_get_pecoff_digest_mem` in efitools), which is what EDK2 compares for PE images — so a
+  raw `sha256sum` value enrolled as a hash entry would never match. The child's raw SHA-256 stays
+  `c5dcbf01…` (that is the value `handoff.c:209` pins); its `db` entry must be the PE digest
+  `1f349ba5…`.
+* On this firmware a runtime `efi-updatevar` is refused (`Operation not permitted`) even with
+  `efivarfs` writable and the immutable attribute cleared, so `db` was extended from the firmware's own
+  *Key Management → DB Management → Append* screen instead.
 
 ## Rollback to factory keys
 

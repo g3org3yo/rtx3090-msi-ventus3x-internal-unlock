@@ -5,18 +5,33 @@
 #   sudo ./tools/sb-enroll-payload.sh --apply                      # do it
 #   sudo ./tools/sb-enroll-payload.sh --verify                     # only re-check db, change nothing
 #
-# Trust rules this script follows (do not "improve" them without reading the source):
-#   * GRUB / BOOTX64    -> signed with the db key (`sbctl sign -s`, survives updates)
-#   * AUTO.EFI wrapper  -> signed with the db key, or SHA-256 enrolled in db
-#   * UNLOCK-HEADLESS.EFI (the child) -> SHA-256 enrolled in db, NEVER signed:
-#     src/boot/handoff.c:209 compares it against GU_UNLOCK_SHA256 and fails with
-#     EFI_CRC_ERROR if the bytes differ, so a signature breaks the contract.
+# READ THIS FIRST — enrolling does not make it boot.
+# The child (UNLOCK-HEADLESS.EFI) reads the UEFI variable `SecureBoot` as its very
+# first check and returns EFI_SECURITY_VIOLATION when it is 1:
+#     CHECK stage=secure-boot status=0x800000000000001a
+#     FINAL status=0x800000000000001a stage=secure-boot attempted=0
+# With Secure Boot on the payload therefore refuses by design; trusting the chain
+# only rules the firmware out as the suspect. Changing that needs the child patched
+# and rebuilt (new child -> new GU_UNLOCK_SHA256 -> rebuilt wrapper).
 #
-# Two things that bit us for real and are handled below:
+# Trust rules (do not "improve" them without reading the source):
+#   * GRUB / BOOTX64    -> signed with the db key (`sbctl sign -s`, survives updates)
+#   * AUTO.EFI wrapper  -> signed with the db key, or its PE digest enrolled in db
+#   * UNLOCK-HEADLESS.EFI (the child) -> PE digest enrolled in db, NEVER signed:
+#     src/boot/handoff.c:209 compares its raw SHA-256 against GU_UNLOCK_SHA256 and
+#     fails with EFI_CRC_ERROR if the bytes differ, so a signature breaks the contract.
+#
+# Which digest belongs in db: efitools' hash-to-efi-sig-list computes the PE/COFF
+# Authenticode digest (sha256_get_pecoff_digest_mem), not the file's sha256sum — and
+# that is what EDK2 compares for a PE image. Enrolling the raw sha256 never matches.
+#
+# Three things that bit us for real and are handled below:
 #   1. efivarfs entries are immutable (chattr +i) and sometimes read-only, so
 #      efi-updatevar fails with "Cannot write to db, wrong filesystem permissions".
-#   2. efi-updatevar can fail silently; the append is therefore READ BACK from
+#   2. efi-updatevar can fail silently, so the append is READ BACK from
 #      /sys/firmware/efi/efivars and the script exits non-zero if it did not land.
+#   3. on ASUS AMI 5021 the runtime write is refused even then ("Operation not
+#      permitted"); BIOS -> Key Management -> DB Management -> Append is the way in.
 
 set -uo pipefail
 
@@ -34,7 +49,7 @@ for arg in "$@"; do
         --gpu-esp=*) GPU_ESP="${arg#*=}" ;;
         --efi-esp=*) EFI_ESP="${arg#*=}" ;;
         --keys=*) KEYS="${arg#*=}" ;;
-        -h|--help) sed -n '2,26p' "$0"; exit 0 ;;
+        -h|--help) sed -n '3,37p' "$0"; exit 0 ;;
         *) echo "unknown argument: $arg" >&2; exit 2 ;;
     esac
 done
@@ -55,15 +70,24 @@ need od "coreutils"
 
 db_var() { ls /sys/firmware/efi/efivars/db-????-* 2>/dev/null | grep -v -e dbx -e dbDefault | head -1; }
 
-verify_hash() {           # $1 = lower-case hex sha256
+# The digest efitools enrols, and the only value the firmware will ever match.
+pe_digest() {             # $1 = file
+    local d out
+    d="$(mktemp -d)" || return 1
+    out="$(hash-to-efi-sig-list "$1" "$d/x.esl" 2>/dev/null)" || { rm -rf "$d"; return 1; }
+    rm -rf "$d"
+    printf '%s\n' "$out" | sed -n 's/^HASH IS //p' | head -n1 | tr 'A-F' 'a-f'
+}
+
+verify_hash() {           # $1 = lower-case hex PE digest
     local hex="$1" f
     f="$(db_var)"
     [ -n "$f" ] || { say "  cannot read the db variable at all"; return 1; }
     if od -An -tx1 -v "$f" | tr -d ' \n' | grep -qi "$hex"; then
-        say "  VERIFIED: sha256 $hex is in db"
+        say "  VERIFIED: PE digest $hex is in db"
         return 0
     fi
-    say "  NOT IN db: sha256 $hex"
+    say "  NOT IN db: PE digest $hex"
     return 1
 }
 
@@ -85,12 +109,17 @@ say "mode           : $([ "$APPLY" -eq 1 ] && echo APPLY || { [ "$VERIFY_ONLY" -
 say ""
 sbctl status || true
 say ""
+say "reminder: the child refuses to run while Secure Boot is on"
+say "          (stage=secure-boot, EFI_SECURITY_VIOLATION, attempted=0)."
+say "          Enrolling its digest makes the chain trusted, not the payload willing."
+say ""
 
 # --- 0. verify-only -----------------------------------------------------------
 if [ "$VERIFY_ONLY" -eq 1 ]; then
     [ -n "$GPU_ESP" ] && [ -f "$CHILD" ] || { echo "pass --gpu-esp=/mnt/gpu to check the hash" >&2; exit 1; }
-    hex="$(sha256sum "$CHILD" | cut -d' ' -f1)"
-    say "child sha256 = $hex"
+    hex="$(pe_digest "$CHILD")" || { echo "hash-to-efi-sig-list failed" >&2; exit 1; }
+    say "child PE digest  = $hex   (this is what db must contain)"
+    say "child raw sha256 = $(sha256sum "$CHILD" | cut -d' ' -f1)   (the GU_UNLOCK_SHA256 pin)"
     verify_hash "$hex" || exit 1
     sbctl verify || true
     exit 0
@@ -122,17 +151,17 @@ if sbverify --cert "$KEYS/db/db.pem" "$WRAPPER" >/dev/null 2>&1; then
     say "  already signed with your db key -> no db entry needed"
     WRAPPER_NEEDS_HASH=0
 else
-    say "  unsigned -> will enrol its SHA-256 in db"
+    say "  unsigned -> will enrol its PE digest in db"
     WRAPPER_NEEDS_HASH=1
 fi
 
 # --- 3. child: hash only ------------------------------------------------------
-CHILD_HEX="$(sha256sum "$CHILD" | cut -d' ' -f1)"
 say ""
 say "== UNLOCK-HEADLESS.EFI (child) =="
 say "  file   : $CHILD"
 say "  bytes  : $(stat -c %s "$CHILD")"
-say "  sha256 : $CHILD_HEX   (pinned in handoff.c as GU_UNLOCK_SHA256)"
+say "  sha256 : $(sha256sum "$CHILD" | cut -d' ' -f1)   (pinned in handoff.c as GU_UNLOCK_SHA256)"
+say "  digest : $(pe_digest "$CHILD")   <- this is what db must contain"
 
 # --- 4. make efivarfs writable ------------------------------------------------
 if [ "$APPLY" -eq 1 ]; then
@@ -153,7 +182,8 @@ enrol_hash() {            # $1 file, $2 label
     local file="$1" label="$2" work esl auth hex
     work="$(mktemp -d)"
     esl="$work/$label.esl"; auth="$work/$label.auth"
-    hex="$(sha256sum "$file" | cut -d' ' -f1)"
+    hex="$(pe_digest "$file")"
+    [ -n "$hex" ] || { say "  cannot compute the PE digest of $file"; rm -rf "$work"; return 1; }
 
     say ""
     say "== enrolling $label =="
@@ -163,7 +193,10 @@ enrol_hash() {            # $1 file, $2 label
 
     if [ "$APPLY" -eq 1 ]; then
         if ! efi-updatevar -a -f "$auth" db; then
-            say "  efi-updatevar FAILED — db unchanged"
+            say "  efi-updatevar FAILED - db unchanged."
+            say "  this firmware refuses runtime db writes; append the signed file instead:"
+            say "  BIOS -> Key Management -> DB Management -> Append -> $label.auth"
+            cp -f "$auth" "$GPU_ESP/$label.auth" 2>/dev/null && say "  saved it as $GPU_ESP/$label.auth"
             rm -rf "$work"; return 1
         fi
         sleep 1
@@ -203,10 +236,13 @@ Firmware, ASUS TUF X570-Plus BIOS 5021:
   OS Type: Windows UEFI Mode        <- this is the enforcing state
   Secure Boot: Enabled
 
-Failure signatures at the unlock entry:
-  EFI_SECURITY_VIOLATION at the child load -> child sha256 is not in db
-  EFI_CRC_ERROR                            -> the child file changed on disk
-  refused before GRUB                      -> GRUB not signed / cert not in db
+What the entry does with Secure Boot on, whatever is enrolled:
+  FINAL status=0x800000000000001a stage=secure-boot attempted=0
+  the child reads the `SecureBoot` variable and refuses before touching the GPU.
+
+Other signatures, for completeness:
+  EFI_CRC_ERROR        -> the child file changed on disk (GU_UNLOCK_SHA256 pin)
+  refused before GRUB  -> GRUB not signed / its cert not in db
 
 Way out at any time: Secure Boot: Disabled (keys stay), or
 Key Management -> Restore Factory Keys / Delete PK.

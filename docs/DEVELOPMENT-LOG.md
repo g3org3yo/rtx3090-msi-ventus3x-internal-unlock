@@ -194,8 +194,13 @@ Two further things this pass corrected:
   under Secure Boot the firmware would verify it too — the old table claimed the firmware never sees
   it. It also cannot simply be signed: `handoff.c:209` compares it against `GU_UNLOCK_SHA256` and
   fails with `EFI_CRC_ERROR`. It would have to be hash-enrolled in `db`.
-* The payload never reads Secure Boot state at all (`grep -rniE "SecureBoot|SetupMode" src/` → no
-  hits). Whatever Secure Boot does to this machine, it is not the wrapper refusing to run.
+* The wrapper does not read Secure Boot state, but the **child does**, and that is what closes the
+  question: it reads the UEFI variable `SecureBoot` first and returns `EFI_SECURITY_VIOLATION` when it
+  is `1` — `FINAL status=0x800000000000001a stage=secure-boot attempted=0`, in
+  `RTX3090-UNLOCK/AUTO00000{1,2}/REPORT.TXT`. My first grep over `src/` found nothing because the
+  child's C source is not in this repository, only the wrapper's — the wide string `SecureBoot` is
+  in the binary. So the payload refuses Secure Boot by design, and no amount of signing or hash
+  enrolment changes that.
 
 Firmware settings, the verification commands, the keyset and both postures are now in
 [`BIOS.md`](BIOS.md) and [`SECURE-BOOT.md`](SECURE-BOOT.md); `tools/sb-state.ps1` reproduces the
