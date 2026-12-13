@@ -1,7 +1,8 @@
+* text=auto
+*.sh text eol=lf
+*.patch text eol=lf
+*.efi binary
 *.EFI binary
 *.bin binary
-
-# Evidence logs must stay byte-identical to what the firmware wrote:
-# no line-ending normalisation, no "text" heuristics.
-evidence/*.TXT binary
-
+*.esl binary
+*.auth binary

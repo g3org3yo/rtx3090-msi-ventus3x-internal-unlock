@@ -1,0 +1,27 @@
+#!/bin/sh
+exec tail -n +3 $0
+# /etc/grub.d/05_windows_entries
+#
+# Hoists the two Windows chainload entries above every Linux entry.
+# The menuentry bodies are byte-identical to what /boot/grub/custom.cfg
+# contained before this change -- they are moved, not rewritten.
+# Numeric prefix 05 => runs after 00_header, before 08_os-prober and 09_/10_linux.
+#
+# Unlock payload lives on the GPUUNLOCK ESP (fs-uuid C40A-547A).
+menuentry 'Windows 11 - RTX 3090 UNLOCKED (experimental)' --class windows --class os --id 'win11-unlock' {
+	insmod part_gpt
+	insmod fat
+	insmod chain
+	insmod search_fs_file
+	insmod search_fs_uuid
+	search --no-floppy --set=root --file /EFI/WindowsGPUUnlock/AUTO.EFI
+	chainloader /EFI/WindowsGPUUnlock/AUTO.EFI
+}
+menuentry 'Windows 11 - stock (no GPU unlock)' --class windows --class os --id 'win11-stock' {
+	insmod part_gpt
+	insmod fat
+	insmod chain
+	insmod search_fs_uuid
+	search --no-floppy --fs-uuid --set=root 2057-6742
+	chainloader /EFI/Microsoft/Boot/bootmgfw.efi
+}
