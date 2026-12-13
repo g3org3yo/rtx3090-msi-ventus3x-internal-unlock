@@ -153,6 +153,94 @@ Two facts worth keeping from this pass:
   `efivarfs` writable and the immutable attribute cleared, so `db` was extended from the firmware's own
   *Key Management → DB Management → Append* screen instead.
 
+## Path B — a child that does not gate on Secure Boot
+
+The refusal above is one `if` inside the child, not a firmware policy:
+
+```c
+UINT8 secure=0xff;UINTN bytes=1;
+Stage="secure-boot";
+status=St->RuntimeServices->GetVariable(L"SecureBoot",&GlobalGuid,NULL,&bytes,&secure);
+if(EFI_ERROR(status) || bytes!=1 || secure){status=EFI_SECURITY_VIOLATION;goto finish;}
+```
+
+`efi/sb-on/` replaces it with a log line and continues. Everything below that line is untouched:
+`watchdog`, `target`, `display`, `bar0`, `prom`, `diagnostic-cold-state`, the ownership records and
+every check inside the transaction still run in the same order.
+
+```c
+GuLog("secure-boot: SecureBoot=%u read=%#llx recorded, not enforced in this local build\n",
+      (unsigned)secure,(unsigned long long)status);
+status=Step(EFI_SUCCESS);
+```
+
+### Reproduction, before trusting the patched build
+
+The stock tree was rebuilt first, unpatched, with the documented command
+([`BUILD.md`](BUILD.md#build-the-child-stage-2)) and produced the shipped child **bit for bit**:
+
+| | bytes | SHA-256 |
+|---|---|---|
+| rebuilt, unpatched | 69.632 | `c5dcbf014d7df3626790c2bd939c6529668e52834a024248711637112655fc16` |
+| shipped in `efi/` | 69.632 | `c5dcbf014d7df3626790c2bd939c6529668e52834a024248711637112655fc16` |
+
+So the tree and toolchain are the ones that produced what actually ran. The patched build then
+differs only by the patch:
+
+| Artifact | bytes | SHA-256 |
+|---|---|---|
+| child `efi/sb-on/UNLOCK-HEADLESS.EFI` | 69.632 | `329bd0b61173814b1ba222abae5ad1cd5fd8659532a4eefa452422f038013696` |
+| wrapper `efi/sb-on/AUTO.EFI.unsigned` | 44.032 | `cc8f4d70d4b49448999b811e111b227387a6e392e5d53876b11d8545e2a67ca4` |
+| the pinned contract (`GU_UNLOCK_SHA256`) | — | `329bd0b6…` (verified inside the wrapper binary) |
+| the child's PE digest for `db` | — | recomputed on the Linux side, see below |
+
+The host suite (`research/profile/test-profile.ps1`) was re-run after the patch — 22/22 jobs pass,
+including `headless internal` and `headless USB (shipped child)`. The evidence file it writes is what
+`build.ps1` requires, so the patched child is not built on stale evidence.
+
+### Deploy, in a safe order
+
+Nothing here is signed or enrolled yet, so the old pair keeps working until the last step.
+
+1. **Stage, do not overwrite** (Windows). Copy both files to a staging folder on the payload volume:
+   `X:\STAGE-SBON\AUTO.EFI` and `X:\STAGE-SBON\UNLOCK-HEADLESS.EFI`.
+2. **Sign the wrapper** (Linux, CachyOS), signature is content-based so the path does not matter:
+   `sudo sbctl sign -s /mnt/gpu/STAGE-SBON/AUTO.EFI`
+3. **Enrol the new child's PE digest** (Linux, same session):
+   `sudo /path/to/tools/sb-enroll-payload.sh --apply --gpu-esp=/mnt/gpu`
+   It computes the PE digest with `hash-to-efi-sig-list`, signs the update with `KEK`, tries
+   `efi-updatevar`, reads the result back, and — because this firmware refuses the runtime write —
+   saves the signed file as `X:\CHILD.auth` for the next step.
+4. **Append from firmware** (BIOS): *Key Management → DB Management → Append* → `CHILD.auth`.
+   `sb-enroll-payload.sh --verify --gpu-esp=/mnt/gpu` afterwards must print `VERIFIED`.
+5. **Promote** (Windows): move the two staged files over
+   `X:\EFI\WindowsGPUUnlock\{AUTO.EFI,UNLOCK-HEADLESS.EFI}`, then boot the GRUB unlock entry.
+
+### What to expect in the log
+
+`X:\RTX3090-UNLOCK\HLS<nnnnnn>.TXT` now carries the state instead of dying on it:
+
+```
+secure-boot: SecureBoot=1 read=0 recorded, not enforced in this local build
+CHECK stage=secure-boot status=0
+```
+
+If instead `FINAL status=0x800000000000001a stage=secure-boot attempted=0` still appears, the old
+child is still on the volume (the wrapper refuses on the size/hash pin, not on Secure Boot).
+
+### What is still unknown
+
+The upstream gate exists because nobody validated this configuration, not because a mechanism is
+known to break. Still open, and worth recording honestly if it is tested:
+
+* whether the firmware disturbs the GPU again after `ExitBootServices` with measured boot on;
+* whether the unlocked state survives a cold boot with Secure Boot on;
+* whether the anti-cheat stack is satisfied by a chain of our own keys (`sbctl`), which the recorded
+  Secure Boot state does not by itself decide.
+
+Risk profile of the patch is the transaction's own risk, which is unchanged: the child still refuses
+without the cold/PROM/memory/display checks and still leaves Windows without a release when they fail.
+
 ## Rollback to factory keys
 
 * ASUS firmware: *Security → Secure Boot → Key Management → Restore Factory Keys*, then re-enable

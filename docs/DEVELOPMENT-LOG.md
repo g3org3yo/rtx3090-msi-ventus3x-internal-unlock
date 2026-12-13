@@ -205,3 +205,28 @@ Two further things this pass corrected:
 Firmware settings, the verification commands, the keyset and both postures are now in
 [`BIOS.md`](BIOS.md) and [`SECURE-BOOT.md`](SECURE-BOOT.md); `tools/sb-state.ps1` reproduces the
 measurement on any machine.
+
+## Step 8 — a second build that does not refuse (2026-12-14)
+
+The correction above answers *why* it refused, and the answer is one `if` in `app.c`, not a firmware
+rule. So the same tree can be rebuilt with that gate turned into evidence.
+
+The order matters: **reproduce first, then change**. The stock tree was rebuilt with the documented
+command and produced `c5dcbf01…`, 69.632 bytes — the shipped child, byte for byte. That is what makes
+the patched build credible: same sources, same clang 23.1.7, same profile, one intended difference.
+
+Two things had to be handled honestly rather than worked around:
+
+* `build.ps1 -HardwareProfile local` verifies the host-test evidence against a digest of every build
+  input, so editing `app.c` invalidates it and the build stops with *"Build input path/hash changed
+  after tests"*. The suite was re-run instead of the guard being bypassed — 22/22 jobs pass with the
+  patched child, including the two headless ones.
+* `handoff.c` does not compile for a non-USB wrapper under `-Werror`: `ReleaseStarted` is written in
+  `FullRelease()` but only read inside `#if defined(GU_USB_MEDIA)`. The fix is one reference to it,
+  not a suppressed warning (`patches/0006`).
+
+Result: `efi/sb-on/` — child `329bd0b6…`, wrapper `cc8f4d70…` (pin verified inside the binary). Not
+deployed, not signed, not enrolled, and not booted: it is a built artifact with a documented deploy
+order in [`SECURE-BOOT.md`](SECURE-BOOT.md#path-b--a-child-that-does-not-gate-on-secure-boot). Until
+it is booted once, the Secure-Boot-on configuration remains unvalidated — which is exactly why the
+upstream gate existed.

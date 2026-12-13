@@ -1,0 +1,22 @@
+Subject: [PATCH 6/6] keep the release flag referenced when building without GU_USB_MEDIA
+
+`ReleaseStarted` is only read inside `#if defined(GU_FULL_UNLOCK) && defined(GU_USB_MEDIA)`.
+The internal (non-USB) wrapper compiles with -Wall -Wextra -Werror, so the assignment in
+FullRelease() trips -Wunused-but-set-global and the link never runs:
+
+    handoff.c:367:16: error: variable 'ReleaseStarted' set but not used
+    [-Werror,-Wunused-but-set-global]
+
+Reference the flag once after the flow returns. Semantics are untouched: the value is still
+only consulted in the USB build, and the `(void)` keeps it from being optimized differently.
+
+--- a/internal-boot/boot/handoff.c
++++ b/internal-boot/boot/handoff.c
+@@ -487,6 +487,7 @@
+   s=GuHandoffFlow(&ops);
+ #endif
+   (void)Record(NULL,"handoff-stopped",s);
++  (void)ReleaseStarted; /* keep the flag referenced when GU_USB_MEDIA is off */
+ #ifdef GU_FULL_UNLOCK
+   ScreenStatus("full-flow-returned",s);
+ #endif

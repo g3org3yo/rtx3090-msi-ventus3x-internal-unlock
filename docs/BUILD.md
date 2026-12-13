@@ -33,6 +33,18 @@ The four patches are the whole delta:
 | `0003-headless-child-contract-and-prepare` | `boot/handoff.c` | headless child name, contract include, partition/handoff logging |
 | `0004-allow-local-internal-build` | `unlock/build.ps1` | explicit `-AllowLocalInternal` override so the `local` profile can produce an internal (non-USB) child |
 
+Two optional patches carry the Secure-Boot-ON variant (`../efi/sb-on/`). They are **not** part of the
+validated build in `../efi/`; apply them only if you want the child to run with Secure Boot enabled:
+
+| Patch | Files | What it changes |
+|---|---|---|
+| `0005-secure-boot-on-child` | `unlock/app.c` | the child's `SecureBoot` gate becomes a log line instead of `EFI_SECURITY_VIOLATION` |
+| `0006-release-started-werror` | `boot/handoff.c` | references `ReleaseStarted` so a non-USB wrapper still compiles under `-Werror` |
+
+`efi/sb-on/` was produced with `0001`–`0006` applied; the reproduction check in
+[`SECURE-BOOT.md`](SECURE-BOOT.md#path-b--a-child-that-does-not-gate-on-secure-boot) shows that
+`0001`–`0004` alone rebuild the shipped child byte for byte.
+
 Full files after the patches are in [`../src/`](../src) for reading without applying anything.
 
 ## Build the child (stage 2)
