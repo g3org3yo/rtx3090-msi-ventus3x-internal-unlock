@@ -125,6 +125,23 @@ machine with Secure Boot on reportedly failed and was reverted, but nothing from
 captured — no error code, no log — so it is not evidence in either direction. Until the re-test
 lands, treat posture B as unvalidated.
 
+### Status of the re-test (2026-12-14)
+
+Secure Boot is now **on** on the reference machine (`Confirm-SecureBootUEFI` → `True`,
+`UEFISecureBootEnabled` → `1`, `SetupMode` → `0`, firmware *Windows UEFI Mode*). What that proved,
+entry by entry:
+
+| Link | State | Evidence |
+|---|---|---|
+| GRUB / `BOOTX64.EFI` | trusted | signed with `CN=Database Key`, which is in `db` |
+| `AUTO.EFI` wrapper | trusted | re-signed (44.032 → 48.368 B, PE security directory of 4.336 B, signer `CN=Database Key`) |
+| `UNLOCK-HEADLESS.EFI` child | **not trusted** | its SHA-256 is absent from `db`; the boot stops at the child load |
+
+The first enrolment attempt died with `Cannot write to db, wrong filesystem permissions`: efivarfs
+entries carry the immutable attribute (and can be mounted read-only), so `efi-updatevar` writes
+nothing — and it does not always say so loudly. `tools/sb-enroll-payload.sh` now remounts `efivarfs`
+rw, clears the attribute, and **reads the variable back** to prove the append landed.
+
 ## Rollback to factory keys
 
 * ASUS firmware: *Security → Secure Boot → Key Management → Restore Factory Keys*, then re-enable
