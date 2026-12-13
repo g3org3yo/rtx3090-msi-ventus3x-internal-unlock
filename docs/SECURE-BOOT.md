@@ -87,6 +87,11 @@ Two ways to make an image trusted, and the choice differs per file:
 
 Sketch on the Linux side for the signed part (verify against `sbctl --help` on your distribution):
 
+`tools/sb-enroll-payload.sh` does all of the above in one pass — dry-run by default, `--apply` to
+commit: it signs the loader(s), hash-enrols the wrapper and the child, then prints the exact firmware
+steps and the three failure signatures to look for. It never touches `PK`; `db` updates are
+authorised with `KEK`.
+
 ```bash
 sudo sbctl status                      # firmware mode, whether enrolled, which files are signed
 sudo sbctl create-keys                 # only if you have no key set yet
