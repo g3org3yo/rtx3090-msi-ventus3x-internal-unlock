@@ -100,7 +100,11 @@ Before touching the GPU the child verifies, in order:
 2. **Five payload assets** — each hashed against the values baked into the profile
    (`booter_load_ga102.bin`, `gsp_boot_desc_ga102.bin`, `gsp_boot_ga102.bin`, `gsp_ga10x.bin`,
    `v67-ga102-610.43.03.bin`). Any mismatch aborts.
-3. **Secure Boot / firmware state, WPR2, watchdog** — the pre-flight gate set.
+3. **WPR2 state, firmware watchdog** — WPR2 is captured in the cold/containment checks
+   (`pre-release-cold-wpr2-hi`), and the wrapper disables the firmware watchdog
+   (`SetWatchdogTimer(0,0,0,NULL)`) before handoff. Nothing here reads Secure Boot state: the payload
+   never queries the `SecureBoot` or `SetupMode` variables — which is exactly why it runs on an
+   unsigned chain.
 4. **BME containment** — bus-mastering is disabled on the PCI command register and verified off
    before reset, so no in-flight DMA can touch memory being rewritten.
 

@@ -98,10 +98,10 @@ efi/                     prebuilt, tested binaries
 src/boot/                source files this port touches (full text, upstream + our changes)
 src/unlock/              child build script
 patches/                 the same changes as patches against upstream 7341e51
-tools/                   deployment, verification, log trimming, benchmark
+tools/                   deployment, verification, log trimming, benchmark, Secure Boot state dump (sb-state.ps1)
 tools/grub/custom.cfg    GRUB menu entries (unlocked + stock)
 evidence/                real logs from the successful boot, benchmark output
-docs/                    install, firmware (BIOS, Secure Boot keys), architecture, build, troubleshooting, maintenance
+docs/                    install, firmware (BIOS.md, SECURE-BOOT.md), architecture, build, troubleshooting, maintenance
 ```
 
 Binaries and source are also covered by [`checksums.txt`](checksums.txt).

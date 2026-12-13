@@ -41,8 +41,8 @@ prints the Secure Boot state and the subject of every certificate enrolled on yo
 ### A. Secure Boot disabled — what was actually run
 
 Nothing is signature-checked, so the unsigned `AUTO.EFI` and the unsigned child are fine as shipped.
-This is the validated configuration: two recorded unlocked boots, benchmarks and logs in this
-repository.
+This is the validated configuration: the recorded unlocked boot, two benchmark runs, and the logs in
+this repository.
 
 Cost: anything that insists on Secure Boot (some anti-cheat, some enterprise policies) will refuse to
 run, and you should not rely on Secure Boot for boot-chain integrity while it is off. Vanguard with
@@ -115,8 +115,10 @@ Open questions this repository does **not** answer:
 * whether Vanguard or other anti-cheat is satisfied by an sbctl-signed chain on this firmware.
 
 A re-test of Secure Boot *enabled* with these keys is planned on the reference machine; this page
-will be updated with the result and the exact error if it fails. Until then treat posture B as
-unvalidated.
+will be updated with the result and the exact error if it fails. An earlier attempt to run this
+machine with Secure Boot on reportedly failed and was reverted, but nothing from that attempt was
+captured — no error code, no log — so it is not evidence in either direction. Until the re-test
+lands, treat posture B as unvalidated.
 
 ## Rollback to factory keys
 

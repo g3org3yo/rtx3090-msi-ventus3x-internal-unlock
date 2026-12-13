@@ -170,3 +170,33 @@ binary?" check are cheap, and they turn an opaque `EFI_UNSUPPORTED` into a preci
 
 If you are porting this to another machine, do those two things first: build with your own profile,
 and verify the branch strings are in the binary before you ever boot it.
+
+## Correction — 2026-12-14
+
+The docs said the recorded runs had firmware Secure Boot **enabled**, key mode *Other OS*, custom
+`sbctl` keys, signed GRUB. That was wrong and it is withdrawn.
+
+What the machine reported when it was actually measured:
+
+| Check | Result |
+|---|---|
+| `Confirm-SecureBootUEFI` (admin) | `False` |
+| `HKLM\SYSTEM\CurrentControlSet\Control\SecureBoot\State\UEFISecureBootEnabled` | `0` |
+| `msinfo32` | *Secure Boot State: Off*, *BIOS Mode: UEFI* |
+
+So the keys exist and were enrolled — `sbctl create-keys` and `sbctl enroll-keys --microsoft`, run
+from the Linux install, which is the whole procedure — but with Secure Boot off they verify nothing.
+The payload is unsigned, and it has never been shown to boot with Secure Boot on.
+
+Two further things this pass corrected:
+
+* The child is loaded by the wrapper through `BootServices->LoadImage` (`src/boot/handoff.c:217`), so
+  under Secure Boot the firmware would verify it too — the old table claimed the firmware never sees
+  it. It also cannot simply be signed: `handoff.c:209` compares it against `GU_UNLOCK_SHA256` and
+  fails with `EFI_CRC_ERROR`. It would have to be hash-enrolled in `db`.
+* The payload never reads Secure Boot state at all (`grep -rniE "SecureBoot|SetupMode" src/` → no
+  hits). Whatever Secure Boot does to this machine, it is not the wrapper refusing to run.
+
+Firmware settings, the verification commands, the keyset and both postures are now in
+[`BIOS.md`](BIOS.md) and [`SECURE-BOOT.md`](SECURE-BOOT.md); `tools/sb-state.ps1` reproduces the
+measurement on any machine.
