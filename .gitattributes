@@ -1,3 +1,7 @@
 *.EFI binary
 *.bin binary
-*.TXT text eol=crlf
+
+# Evidence logs must stay byte-identical to what the firmware wrote:
+# no line-ending normalisation, no "text" heuristics.
+evidence/*.TXT binary
+
