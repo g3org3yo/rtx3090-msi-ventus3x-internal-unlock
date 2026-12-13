@@ -69,3 +69,31 @@ silicon runs the same cuBLAS kernels at roughly half rate — that is the entire
   than it is, not better.
 * Compare against **your own** stock number, captured by booting the stock GRUB entry. Absolute
   TFLOPS vary with driver, board cooling, and clocks; the ratio is the meaningful figure.
+
+## Re-measured with Secure Boot on (2026-12-14)
+
+The same machine, same driver 621.47, same VBIOS `94.02.42.00.2f`, booted through the
+`efi/sb-on/` payload with Secure Boot **Enabled / Windows UEFI Mode / Custom**:
+
+| Metric | Value | Note |
+|---|---|---|
+| FP16 GEMM | **106.03 TFLOPS** (median of 8 timed runs, 103.90–108.77) | 1.76× the 60.38 stock baseline |
+| BF16 GEMM | 109.47 TFLOPS | |
+| TF32 tensor | 59.19 TFLOPS | |
+| FP32 CUDA cores | 23.34 TFLOPS | control: matches the 23.06 stock figure, so the FP16 path is real tensor core work |
+| PCIe | Gen4 x16 under load | Gen1 x16 at idle P8 is normal link downclocking; width never dropped |
+
+The card sat at its **350 W power limit** (349–351 W sustained, SM ~1395 MHz of 2130) for every run,
+which is why this lands a little under the 110–111 TFLOPS measured on the earlier boot rather than
+above it. The unlock is in effect; the board is the ceiling.
+
+Method: 8192×8192 `torch.matmul`, 10 warmup + 50 timed iterations per run,
+`torch.cuda.synchronize()` around each timed block, TFLOPS = 2·N³·50/elapsed, torch 2.11.0+cu128.
+
+### It does not speed up quantised LLM decoding
+
+A 35B-A3B GGUF at IQ4_XS on the same card, `seppia` v0.6.4 with the DFlash2 drafter, 192 output
+tokens: 224.5 tok/s chat and 317.5 tok/s code, 1180 tok/s prefill, 21.056 MiB peak VRAM — chat at
+parity with the pre-unlock baseline (226 tok/s). That is expected: token-by-token decoding on a
+4-bit quantised model is bound by memory bandwidth, not by tensor throughput, so an FP16 GEMM
+doubling shows up in prefill and training, not in decode.
