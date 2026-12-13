@@ -11,10 +11,7 @@ default for it.
 | Fast Boot (firmware) | **Disabled** | required by this design; not readable from Windows |
 | **Secure Boot** | **Disabled** | `Confirm-SecureBootUEFI` → `False`; `HKLM\SYSTEM\CurrentControlSet\Control\SecureBoot\State\UEFISecureBootEnabled` → `0`; `msinfo32` → *Secure Boot State: Off* |
 | Secure Boot key mode (ASUS *OS Type*) | *Other OS* | inferred: the firmware holds a non-Microsoft Platform Key, which the Windows UEFI mode default does not |
-| Platform Key (PK) | custom, `CN=Platform Key`, 1,255 B variable / 1,211 B certificate | `tools\sb-state.ps1` |
-| KEK | 4,328 B: `CN=Key Exchange Key` + Microsoft KEK CA 2011 + Microsoft KEK 2K CA 2023 | `tools\sb-state.ps1` |
-| db | 11,512 B, 8 certificates: 2× `CN=Database Key`, 5 Microsoft (UEFI CA 2011, Windows Production PCA 2011, Option ROM UEFI CA 2023, UEFI CA 2023, Windows UEFI CA 2023), `CN=CachyOS EAC CA` (`O=CachyOS`) | `tools\sb-state.ps1` |
-| dbx | 13,996 B, SHA-256 hashes only (no certificates) | `tools\sb-state.ps1` |
+| Secure Boot keys | custom `sbctl` keyset enrolled, **inactive** while Secure Boot is off | [`SECURE-BOOT.md`](SECURE-BOOT.md) — created with two `sbctl` commands; no key material is published |
 | Fast Startup (Windows) | **Off**, `HiberbootEnabled=0` | registry |
 | BitLocker on C: | off (install requirement) | `manage-bde -status` (admin) |
 | Above 4G decoding | *not recorded* | — |

@@ -28,7 +28,7 @@ differ; the procedure should not.
 | Boot mode | UEFI only, GPT system disk | required by the existing Windows install |
 | Fast Boot | Disabled | it skips the pre-boot path the wrapper needs |
 | Secure Boot | **Disabled** (verified 2026-12-14) | the payload is unsigned; see [`BIOS.md`](BIOS.md) and [`SECURE-BOOT.md`](SECURE-BOOT.md) |
-| Secure Boot keys | custom `sbctl` keyset enrolled (PK `CN=Platform Key`, KEK `CN=Key Exchange Key`, db `CN=Database Key`) + a `CachyOS EAC CA`, alongside Microsoft's certificates | left over from the earlier Linux Secure Boot setup; inert while Secure Boot is off |
+| Secure Boot keys | a custom `sbctl` keyset is enrolled, **inactive** (Secure Boot off) | left over from the earlier Linux install; created with `sbctl create-keys` + `sbctl enroll-keys --microsoft`, see [`SECURE-BOOT.md`](SECURE-BOOT.md) |
 | Above 4G decoding | not changed from firmware defaults | *not recorded* — not part of any claim here |
 | Resizable BAR | not changed from firmware defaults | *not recorded* — `nvidia-smi` does not report it on this driver |
 
