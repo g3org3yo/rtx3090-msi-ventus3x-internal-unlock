@@ -4,14 +4,23 @@ This page is the authoritative record of what is in the firmware's Secure Boot d
 reference machine, and of the two ways this unlock can coexist with Secure Boot. Read
 [`BIOS.md`](BIOS.md) first for the rest of the firmware configuration.
 
-## Status (verified 2026-12-14)
+## Status (updated 2026-12-18)
 
-**Secure Boot is disabled.** `Confirm-SecureBootUEFI` → `False`,
-`UEFISecureBootEnabled` → `0`, `msinfo32` → *Secure Boot State: Off*. None of the keys below are
-enforced during the recorded boots, and an earlier revision of this repository wrongly claimed they
-were — that statement is withdrawn.
+**Both Secure Boot OFF (`efi/`) and Secure Boot ON (`efi/sb-on/`) are validated on the reference
+machine.**
 
-The keys themselves are still enrolled (the firmware is **not** in Setup Mode).
+* **Initial runs (`v1.0.0`, 2026-12-13):** Secure Boot was **disabled** (`Confirm-SecureBootUEFI` →
+  `False`, `UEFISecureBootEnabled` → `0`). An early PR #635 draft mistakenly claimed Secure Boot was
+  enabled during those initial runs; that claim was corrected and withdrawn in the historical
+  section below.
+* **Secure Boot ON (`v1.1.0`, validated 2026-12-14, live-verified 2026-12-18):** Switched to
+  **Enabled** (*Windows UEFI Mode*, *Custom*, `UEFISecureBootEnabled` → `1`) with `efi/sb-on/`,
+  signed `AUTO.EFI`, and the child PE/COFF digest appended via BIOS *DB Management → Append*. See
+  [Path B](#path-b--a-child-that-does-not-gate-on-secure-boot) below.
+
+### Historical baseline note (2026-12-14, prior to Path B)
+
+The keys themselves were already enrolled (the firmware is **not** in Setup Mode).
 
 ## What is enrolled
 
@@ -38,7 +47,7 @@ prints the Secure Boot state and the subject of every certificate enrolled on yo
 
 ## The two supported postures
 
-### A. Secure Boot disabled — what was actually run
+### A. Secure Boot disabled — original baseline (`efi/`)
 
 Nothing is signature-checked, so the unsigned `AUTO.EFI` and the unsigned child are fine as shipped.
 This is the validated configuration: the recorded unlocked boot, two benchmark runs, and the logs in
@@ -48,7 +57,7 @@ Cost: anything that insists on Secure Boot (some anti-cheat, some enterprise pol
 run, and you should not rely on Secure Boot for boot-chain integrity while it is off. Vanguard with
 Secure Boot disabled has **not** been tested here.
 
-### B. Secure Boot enabled with your own keys — **not tested here**
+### B. Secure Boot enabled with your own keys — validated via `efi/sb-on/` (see Path B below)
 
 There is no such thing as a key "belonging to a volume" in UEFI: the trusted keys live in the
 firmware (`PK`/`KEK`/`db`/`dbx`), and they apply to **every** image the firmware loads, wherever it

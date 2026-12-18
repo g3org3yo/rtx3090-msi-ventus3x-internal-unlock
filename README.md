@@ -3,8 +3,8 @@
 [![release](https://img.shields.io/github/v/release/g3org3yo/rtx3090-msi-ventus3x-internal-unlock?label=download)](https://github.com/g3org3yo/rtx3090-msi-ventus3x-internal-unlock/releases/latest)
 [![license](https://img.shields.io/badge/license-GPL--2.0--only-blue)](LICENSE)
 
-**Ready-made package:** [v1.0.0 release](https://github.com/g3org3yo/rtx3090-msi-ventus3x-internal-unlock/releases/latest) —
-tested EFI pair, deployment/verification tools and docs in one zip. Nothing to compile. The only
+**Ready-made package:** [v1.1.1 release](https://github.com/g3org3yo/rtx3090-msi-ventus3x-internal-unlock/releases/latest) —
+tested EFI pairs (both Secure Boot off and Secure Boot ON), deployment/verification tools and docs in one zip. Nothing to compile. The only
 thing you supply yourself is the five NVIDIA firmware assets (not redistributable, hashes in
 [`docs/INSTALL.md`](docs/INSTALL.md#2-payload-assets)).
 
@@ -28,9 +28,11 @@ order are in [`docs/SECURE-BOOT.md`](docs/SECURE-BOOT.md#path-b--a-child-that-do
 
 **Contributed upstream:** this route is documented as evidence for the upstream project in
 [PR #635](https://github.com/windows-GPU-UNLOCK/Windows-GPU-UNLOCK/pull/635)
-(`evidence/x570-plus-3090-ventus-internal-grub/`), alongside the earlier USB-route report in
-[issue #316](https://github.com/windows-GPU-UNLOCK/Windows-GPU-UNLOCK/issues/316). Upstream review
-is theirs; nothing is claimed as accepted there.
+(`evidence/x570-plus-3090-ventus-internal-grub/`, merged 2026-12-14 in `c877c71`, covering the
+unpatched Secure Boot-off build), alongside the earlier USB-route report in
+[issue #316](https://github.com/windows-GPU-UNLOCK/Windows-GPU-UNLOCK/issues/316). The Secure
+Boot-on variant (`efi/sb-on/`) is local to this repository and not proposed as an upstream source
+change.
 
 ```
 GRUB menu
@@ -122,9 +124,11 @@ Binaries and source are also covered by [`checksums.txt`](checksums.txt).
 ## Requirements
 
 * GPU: RTX 3090 (`10de:2204`), single discrete GPU, no iGPU required
-* Firmware: UEFI boot, CSM off, Fast Boot off, GPT disk, Secure Boot **off** — see
-  [`docs/BIOS.md`](docs/BIOS.md) for the exact settings and the verification commands, and
-  [`docs/SECURE-BOOT.md`](docs/SECURE-BOOT.md) for the keys enrolled on the reference machine.
+* Firmware: UEFI boot, CSM off, Fast Boot off, GPT disk, and **either**:
+  * Secure Boot **off** (or *Other OS* key mode) for the stock-child pair in `efi/`; **or**
+  * Secure Boot **on** (*Windows UEFI Mode* + *Custom* `sbctl` keys + child PE/COFF digest appended
+    to BIOS `db`) for the `efi/sb-on/` pair — see
+    [`docs/BIOS.md`](docs/BIOS.md) and [`docs/SECURE-BOOT.md`](docs/SECURE-BOOT.md).
 * A free 1 GiB (minimum ~900 MiB) on the internal disk, formatted FAT32, GPT type *EFI System*
 * GRUB (or any loader that can chainload an EFI application) already working
 * Windows with BitLocker **off** on the volumes involved, and a recovery USB you have tested
@@ -177,13 +181,16 @@ Full step-by-step: [`docs/INSTALL.md`](docs/INSTALL.md).
   written to the payload volume.
 * **One log per boot (~0.9 MB).** Without trimming, a 1 GiB volume fills after ~1100 boots and the
   wrapper then skips the unlock (`EFI_VOLUME_FULL`). The trim task keeps the newest 5.
-* **Secure Boot**: the shipped binaries are unsigned, and the recorded runs had Secure Boot
-  **disabled** (`Confirm-SecureBootUEFI` → `False`). The firmware does hold a custom `sbctl` keyset
-  from an earlier Linux setup (PK/KEK/db, plus a CachyOS CA) but it is inactive while Secure Boot is
-  off. Secure Boot *enabled* — with your own keys and every link signed — is **not** validated, and
-  Microsoft-keys-only enforcement will almost certainly refuse the unsigned image. Full inventory,
-  verification commands and the signed-path sketch: [`docs/BIOS.md`](docs/BIOS.md) and
-  [`docs/SECURE-BOOT.md`](docs/SECURE-BOOT.md).
+* **Secure Boot**: two validated paths exist:
+  1. `efi/` (Secure Boot **off**): unsigned wrapper + stock child; refuses if `SecureBoot=1`.
+  2. `efi/sb-on/` (Secure Boot **on**, validated 2026-12-14 and live-verified 2026-12-18 with
+     `UEFISecureBootEnabled=1`, FP16 107.60 / BF16 108.19 / TF32 53.67 vs FP32 22.00 TFLOPS):
+     GRUB and `AUTO.EFI` signed with a custom `sbctl` key enrolled alongside Microsoft certs in
+     `db`, the child `UNLOCK-HEADLESS.EFI` left **unsigned** with its PE/COFF Authenticode digest
+     appended via BIOS *Key Management → DB Management → Append*, and patch `0005` replacing the
+     child's `SecureBoot=1` refusal with a log line. Microsoft-keys-only enforcement without custom
+     keys is **not** supported. Full details: [`docs/BIOS.md`](docs/BIOS.md) and
+     [`docs/SECURE-BOOT.md`](docs/SECURE-BOOT.md).
 
 ## Safety
 

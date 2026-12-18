@@ -4,6 +4,12 @@ Every value below was read back from the machine on **2026-12-14** with the Wind
 unless the row says otherwise. Anything not read back is marked *not recorded* — do not assume a
 default for it.
 
+> **Update (2026-12-14 / 2026-12-18):** The original `v1.0.0` runs had Secure Boot **Disabled**
+> (table below). On 2026-12-14 (`v1.1.0`), the machine was switched to **Secure Boot Enabled**
+> (*Windows UEFI Mode* + *Custom* `sbctl` keys + child PE/COFF digest appended to `db`) and
+> validated with `efi/sb-on/` (`UEFISecureBootEnabled=1`, verified live again on 2026-12-18). See
+> [`SECURE-BOOT.md`](SECURE-BOOT.md#path-b--a-child-that-does-not-gate-on-secure-boot).
+
 | Setting | Value | How it was checked |
 |---|---|---|
 | Board / firmware | ASUS TUF GAMING X570-PLUS (WI-FI), AMI Aptio, BIOS **5021** (2024-09-29), AGESA ComboV2PI 1.2.0.B | `(Get-CimInstance Win32_BIOS).SMBIOSBIOSVersion` → `5021` |
